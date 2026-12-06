@@ -97,7 +97,7 @@ test('buildMetaMaskExecuteEvm: signs the right digest via personal_sign and shap
   const address = '0x' + '731e962e8011bc8ffec5c584c8f3440e33d000f9';
   let captured = null;
   const provider = { request: async ({ method, params }) => { captured = { method, params }; return '0x' + '11'.repeat(65); } };
-  const msg = await buildMetaMaskExecuteEvm({ provider, address, relayer: 'qor1relayer', chainId, account, to: '0x00000000000000000000000000000000000000aa', value: '100', nonce: 5 });
+  const msg = await buildMetaMaskExecuteEvm({ provider, address, relayer: 'qor1relayer', chainId, account, to: '0x00000000000000000000000000000000000000aa', value: '100', nonce: 5, allowBlindSigning: true });
   // the provider must be asked to personal_sign the exact evm digest.
   const digest = await evmAuthSignBytes({ chainId, account, pubkey: hexToBytesLocal(address), to: '0x00000000000000000000000000000000000000aa', value: '100', data: new Uint8Array(0), nonce: 5 });
   assert.equal(captured.method, 'personal_sign');
@@ -110,3 +110,33 @@ test('buildMetaMaskExecuteEvm: signs the right digest via personal_sign and shap
 });
 
 function hexToBytesLocal(hex) { hex = hex.replace(/^0x/, ''); const o = new Uint8Array(hex.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(hex.substr(i * 2, 2), 16); return o; }
+
+test('authenticator builders refuse to have a wallet sign an opaque digest without allowBlindSigning', async () => {
+  const mod = await import('../src/authenticator.js');
+  let asked = 0;
+  const provider = { request: async () => { asked++; return '0x' + '11'.repeat(65); } };
+  const wallet = {
+    publicKey: new Uint8Array(32).fill(7),
+    signMessage: async () => { asked++; return { signature: new Uint8Array(64) }; },
+  };
+  const address = '0x' + '22'.repeat(20);
+  const common = { relayer: 'qor1relayer', chainId: 'qorechain-diana', account: 'qor1abc', nonce: 1 };
+  const evm = { ...common, to: '0x' + 'aa'.repeat(20), value: '1', gasLimit: 100000 };
+  const cosmos = { ...common, to: 'qor1to', amount: '1uqor' };
+  const calls = [
+    ['buildMetaMaskExecuteEvm', { provider, address, ...evm }],
+    ['buildMetaMaskExecuteCosmos', { provider, address, ...cosmos }],
+    ['buildPhantomExecuteEvm', { wallet, ...evm }],
+    ['buildPhantomExecuteCosmos', { wallet, ...cosmos }],
+  ];
+  for (const [name, args] of calls) {
+    await assert.rejects(mod[name](args), new RegExp(`${name}: the wallet would sign a 32-byte digest it cannot show`));
+    await assert.rejects(mod[name]({ ...args, allowBlindSigning: 'yes' }), /allowBlindSigning must be a boolean/);
+  }
+  assert.equal(asked, 0, 'no wallet was asked to sign');
+  for (const [name, args] of calls) {
+    const msg = await mod[name]({ ...args, allowBlindSigning: true });
+    assert.match(msg.typeUrl, /^\/qorechain\.abstractaccount\.v1\.MsgExecute(EVM|Cosmos)$/);
+  }
+  assert.equal(asked, 4);
+});

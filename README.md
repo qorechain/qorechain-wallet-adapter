@@ -503,13 +503,25 @@ import { buildPhantomExecuteEvm, buildPhantomExecuteCosmos } from "@qorechain/wa
 // (abstractaccount) means the value sent is not the chain's.
 const evmMsg = await buildPhantomExecuteEvm({
   wallet: phantom, relayer: relayerAddr, chainId, account: qor1,
-  to: "0x…", value: "100000000000000000" /* wei */, nonce });
+  to: "0x…", value: "100000000000000000" /* wei */, nonce,
+  allowBlindSigning: true /* see "Blind signing" below */ });
 
 const sendMsg = await buildPhantomExecuteCosmos({
   wallet: phantom, relayer: relayerAddr, chainId, account: qor1,
-  to: "qor1…", amount: "250uqor", nonce: authSeq /* per-authenticator sequence */ });
+  to: "qor1…", amount: "250uqor", nonce: authSeq /* per-authenticator sequence */,
+  allowBlindSigning: true });
 // → hand each msg to your relayer; it broadcasts with its own hybrid-PQC signature.
 ```
+
+**Blind signing (from 0.6.2).** These builders, and `buildMetaMaskExecuteEvm` /
+`buildMetaMaskExecuteCosmos`, ask the wallet to sign a 32-byte digest. Phantom and
+MetaMask can show it only as hex, so the user cannot see the recipient, amount or
+calldata that the signature authorises. The builders refuse unless the caller
+passes `allowBlindSigning: true`. Pass it only after your own screen has shown the
+user the decoded action (recipient, value or amount, calldata, nonce) the digest
+is built from. A sign form that wallets can display (typed data for EVM keys,
+readable text for ed25519 keys) needs chain support first; it is planned before
+the authenticator lanes are enabled on mainnet.
 
 Errors (codespace `abstractaccount`): `5` spending-limit, `6` session-key expired
 (render "re-link"), `10` permission-denied, `11` replay. Fetch the live scope

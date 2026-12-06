@@ -247,6 +247,26 @@ export function rotatePqcKeyMsg({ sender, oldPublicKey, newPublicKey, oldSignatu
   };
 }
 
+// ---- blind signing: an explicit opt-in ----
+//
+// The four builders below hand the wallet a 32-byte digest to sign
+// (Phantom signMessage, MetaMask personal_sign). The wallet can show only hex:
+// the user cannot read the recipient, the amount or the calldata the signature
+// authorises. Until the chain accepts a sign form a wallet can display, a
+// builder signs only when the caller sets `allowBlindSigning: true`, which says
+// that the caller has shown the user the decoded action itself (to, value,
+// data or amount, nonce) and takes the digest on trust.
+
+function requireBlindSigningOptIn(fn, allowBlindSigning) {
+  if (allowBlindSigning === undefined || allowBlindSigning === false) {
+    throw new Error(
+      `${fn}: the wallet would sign a 32-byte digest it cannot show the user; ` +
+        'show the decoded action yourself and pass allowBlindSigning: true to proceed',
+    );
+  }
+  if (allowBlindSigning !== true) throw new Error(`${fn}: allowBlindSigning must be a boolean`);
+}
+
 // ---- Phantom (ed25519) envelope builders for the EVM + Native lanes ----
 
 function walletPubkey(wallet) {
@@ -258,7 +278,8 @@ function walletPubkey(wallet) {
  * wallet and returns a MsgExecuteEVM ready for the relayer to broadcast. The
  * relayer address is the fee payer (a DIFFERENT account than `account`).
  */
-export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion = 'v1' }) {
+export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion = 'v1', allowBlindSigning }) {
+  requireBlindSigningOptIn('buildPhantomExecuteEvm', allowBlindSigning);
   const pubkey = walletPubkey(wallet);
   const digest = await evmDigest({ digestVersion, chainId, account, pubkey, to, value, data, nonce, gasLimit });
   const { signature } = await wallet.signMessage(digest);
@@ -270,7 +291,8 @@ export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account
  * ed25519 wallet and returns a MsgExecuteCosmos ready for the relayer. `amount`
  * is a single-coin string like "100uqor".
  */
-export async function buildPhantomExecuteCosmos({ wallet, relayer, chainId, account, to, amount, nonce }) {
+export async function buildPhantomExecuteCosmos({ wallet, relayer, chainId, account, to, amount, nonce, allowBlindSigning }) {
+  requireBlindSigningOptIn('buildPhantomExecuteCosmos', allowBlindSigning);
   const pubkey = walletPubkey(wallet);
   const digest = await cosmosAuthSignBytes({ chainId, account, pubkey, to, amount, nonce });
   const { signature } = await wallet.signMessage(digest);
@@ -321,7 +343,8 @@ export function registerEthAuthenticatorMsg({ owner, account = owner, ethAddress
 }
 
 /** buildMetaMaskExecuteEvm: MetaMask (EIP-191) → MsgExecuteEVM ready for the relayer. */
-export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion = 'v1' }) {
+export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion = 'v1', allowBlindSigning }) {
+  requireBlindSigningOptIn('buildMetaMaskExecuteEvm', allowBlindSigning);
   const pubkey = hexToBytes(address); // 20-byte eth address = the authenticator pubkey
   const digest = await evmDigest({ digestVersion, chainId, account, pubkey, to, value, data, nonce, gasLimit });
   const signature = await ethPersonalSign(provider, address, digest);
@@ -329,7 +352,8 @@ export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chai
 }
 
 /** buildMetaMaskExecuteCosmos: MetaMask (EIP-191) → MsgExecuteCosmos ready for the relayer. */
-export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce }) {
+export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce, allowBlindSigning }) {
+  requireBlindSigningOptIn('buildMetaMaskExecuteCosmos', allowBlindSigning);
   const pubkey = hexToBytes(address);
   const digest = await cosmosAuthSignBytes({ chainId, account, pubkey, to, amount, nonce });
   const signature = await ethPersonalSign(provider, address, digest);

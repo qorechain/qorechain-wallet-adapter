@@ -12,6 +12,12 @@
   `allowedTargets`. A window the classical key may use for any EVM call is built
   only with an explicit `unscoped: true` (refused together with a scope). Callers
   that opened windows without a scope must now choose one.
+- `buildPhantomExecuteEvm`, `buildPhantomExecuteCosmos`, `buildMetaMaskExecuteEvm`
+  and `buildMetaMaskExecuteCosmos` ask the wallet to sign a 32-byte digest it can
+  show only as hex. They refuse unless the caller passes `allowBlindSigning: true`
+  after showing the user the decoded action itself. A sign form wallets can
+  display needs chain support and is planned before the authenticator lanes are
+  enabled on mainnet.
 
 ## [0.6.1] - 2026-11-19
 

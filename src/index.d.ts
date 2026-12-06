@@ -166,9 +166,9 @@ export function revokeAuthenticatorMsg(p: { owner: string; account?: string; sch
 /** MsgRotatePQCKey (sender-signed hybrid with the OLD key). */
 export function rotatePqcKeyMsg(p: { sender: string; oldPublicKey: Uint8Array; newPublicKey: Uint8Array; oldSignature: Uint8Array; newSignature: Uint8Array }): { typeUrl: string; value: any };
 /** Phantom (ed25519) → MsgExecuteEVM ready for the relayer. */
-export function buildPhantomExecuteEvm(p: { wallet: any; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' }): Promise<{ typeUrl: string; value: any }>;
+export function buildPhantomExecuteEvm(p: { wallet: any; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2'; allowBlindSigning?: boolean }): Promise<{ typeUrl: string; value: any }>;
 /** Phantom (ed25519) → MsgExecuteCosmos ready for the relayer. */
-export function buildPhantomExecuteCosmos(p: { wallet: any; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint }): Promise<{ typeUrl: string; value: any }>;
+export function buildPhantomExecuteCosmos(p: { wallet: any; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint; allowBlindSigning?: boolean }): Promise<{ typeUrl: string; value: any }>;
 /** Build a MsgRotatePQCKey to migrate a key between derivations (default legacy→canonical). Broadcast cosigned with the OLD keypair. */
 export function rotatePqcKeyMsgFromMnemonic(p: { account: string; mnemonic: string; chainId: string; algorithmId?: number; oldDerivation?: 'adapter' | 'bridge'; newDerivation?: 'adapter' | 'bridge' }): { msg: { typeUrl: string; value: any }; oldKeypair: PqcKeypairFull; newKeypair: PqcKeypairFull };
 /** The LEGACY (chain-bridge) ML-DSA-87 derivation `shake256(mnemonic)`. */
@@ -196,9 +196,9 @@ export function authenticatorExecutionResults(result: { msgResponses?: { typeUrl
 /** Throws when the tx failed or any authenticator execution returned success=false (a code 0 tx from chain v3.2.8). */
 export function assertAuthenticatorExecutionsSucceeded(result: any): AuthenticatorExecutionResult[];
 /** MetaMask (EIP-191 personal_sign) → MsgExecuteEVM ready for the relayer. `provider` is EIP-1193. */
-export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' }): Promise<{ typeUrl: string; value: any }>;
+export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2'; allowBlindSigning?: boolean }): Promise<{ typeUrl: string; value: any }>;
 /** MetaMask (EIP-191 personal_sign) → MsgExecuteCosmos ready for the relayer. */
-export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint }): Promise<{ typeUrl: string; value: any }>;
+export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint; allowBlindSigning?: boolean }): Promise<{ typeUrl: string; value: any }>;
 
 // --- v3.2.0 EVM-lane post-quantum authorisation window (requires chain >= v3.2.0) ---
 //
