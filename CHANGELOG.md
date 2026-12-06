@@ -8,6 +8,10 @@
   grants `MsgGrant` or `MsgExec`, directly or inside `MsgExec` at any depth: the
   grantee could re-grant or wrap any message for the account, refused ones
   included.
+- `openEvmWindowMsg` requires a scope: `nativeOnly: true` or a non-empty
+  `allowedTargets`. A window the classical key may use for any EVM call is built
+  only with an explicit `unscoped: true` (refused together with a scope). Callers
+  that opened windows without a scope must now choose one.
 
 ## [0.6.1] - 2026-11-19
 

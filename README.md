@@ -319,7 +319,7 @@ Keplr / any-signDirect adapter + PQC framing:
 - `qoreChainInfo({ chainId?, rpc, rest })` — Keplr chain descriptor; `qoreEvmChainParams(...)` / `addQoreEvmToWallet(provider, opts)` — MetaMask (EIP-3085) EVM descriptor.
 
 EVM authorisation window (chain ≥ v3.2.0 — **required before any EVM send**; see the section below):
-- `openEvmWindowMsg({ sender, blocks, maxTxs, maxValue })` / `closeEvmWindowMsg({ sender })` → Any-encoded `{ typeUrl, value }` for `signHybrid`; `decodeEvmWindowMsg(msg)`, `validateEvmWindowBounds(bounds)`.
+- `openEvmWindowMsg({ sender, blocks, maxTxs, maxValue, nativeOnly | allowedTargets | unscoped })` / `closeEvmWindowMsg({ sender })` → Any-encoded `{ typeUrl, value }` for `signHybrid`; `decodeEvmWindowMsg(msg)`, `validateEvmWindowBounds(bounds)`.
 - `fetchEvmWindow({ rest, address, fetch? })` / `parseEvmWindow(body)` → the typed status, every number a BigInt.
 - `isEvmWindowRejection(errOrResult)` → `'no-window' | 'exhausted' | 'invalid' | 'no-pqc-key' | null`; `EVM_WINDOW_REMEDIES`, `EVM_WINDOW_REJECTION_KINDS`, `MAX_EVM_WINDOW_BLOCKS`, `MAX_EVM_WINDOW_TXS`.
 - Nothing here opens a window automatically. **Open the window, then read the nonce, then sign the EVM transaction** — opening advances the nonce.
@@ -610,6 +610,7 @@ const msg = openEvmWindowMsg({
   blocks: 300,           // ~5 min on diana (1.03 s), ~15 min on mainnet (3.1 s)
   maxTxs: 3,             // this job, not the session
   maxValue: "250000",    // 0.25 QOR in uqor — value + fee headroom, see the trap below
+  nativeOnly: true,      // or allowedTargets: ["0x..."]; one of the two is required
 });
 
 // Ordinary Cosmos-lane message: it goes through the hybrid-signing path unchanged.
@@ -671,11 +672,14 @@ block time.
 
 ### API
 
-- `openEvmWindowMsg({ sender, blocks, maxTxs, maxValue })` → `{ typeUrl, value }`,
+- `openEvmWindowMsg({ sender, blocks, maxTxs, maxValue, ...scope })` → `{ typeUrl, value }`,
   Any-encoded and byte-identical to the chain's own encoder — pass it straight to
   `QoreChainSigner#signHybrid` or `signHybridEth` in `messages`. Validates the
   bounds client-side first (`blocks` 1…17280, `maxTxs` 1…1000, `maxValue` > 0, all
   required, no floats), failing with a message that names the bound it broke.
+  From 0.6.2 a scope is required: `nativeOnly: true` or a non-empty
+  `allowedTargets`. A window that the classical key may use for any EVM call is
+  built only with an explicit `unscoped: true` (and refused together with a scope).
 - `closeEvmWindowMsg({ sender })` → `{ typeUrl, value }`. Effective in the same block.
 - Optional scope (chain v3.2.8 adds the last three): `nativeOnly`, `allowedTargets`
   (0x recipients), `validators` (0x contracts whose signature check counts, such

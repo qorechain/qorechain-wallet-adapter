@@ -17,7 +17,7 @@ const SENDER = 'qor1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzutd0j';
 // ---------------------------------------------------------------------------
 
 test('openEvmWindowMsg: type URL + protobuf bytes round-trip exactly', () => {
-  const msg = openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 5, maxValue: '2000000' });
+  const msg = openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 5, maxValue: '2000000', unscoped: true });
   assert.equal(msg.typeUrl, MSG_OPEN_EVM_WINDOW_TYPE_URL);
   assert.ok(msg.value instanceof Uint8Array, 'value must be Any-encoded bytes');
 
@@ -45,9 +45,9 @@ test('openEvmWindowMsg: type URL + protobuf bytes round-trip exactly', () => {
 });
 
 test('openEvmWindowMsg: number, bigint and string bounds all encode identically', () => {
-  const a = openEvmWindowMsg({ sender: SENDER, blocks: 17280, maxTxs: 1000, maxValue: 12345 });
-  const b = openEvmWindowMsg({ sender: SENDER, blocks: 17280n, maxTxs: 1000n, maxValue: 12345n });
-  const c = openEvmWindowMsg({ sender: SENDER, blocks: '17280', maxTxs: '1000', maxValue: '12345' });
+  const a = openEvmWindowMsg({ sender: SENDER, blocks: 17280, maxTxs: 1000, maxValue: 12345, unscoped: true });
+  const b = openEvmWindowMsg({ sender: SENDER, blocks: 17280n, maxTxs: 1000n, maxValue: 12345n, unscoped: true });
+  const c = openEvmWindowMsg({ sender: SENDER, blocks: '17280', maxTxs: '1000', maxValue: '12345', unscoped: true });
   assert.deepEqual(a.value, b.value);
   assert.deepEqual(a.value, c.value);
   // The maxima themselves are accepted; only above them is refused.
@@ -69,7 +69,7 @@ test('closeEvmWindowMsg: type URL + sender only', () => {
 
 test('composers produce messages a TxBody accepts (the signHybrid carrier shape)', () => {
   const messages = [
-    openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 3, maxValue: '1000000' }),
+    openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 3, maxValue: '1000000', unscoped: true }),
     closeEvmWindowMsg({ sender: SENDER }),
   ];
   const bodyBytes = TxBody.encode(TxBody.fromPartial({ messages, memo: '', timeoutHeight: 0n })).finish();
@@ -272,10 +272,32 @@ test('no automatic opening: the composers are pure and do no I/O', async () => {
   let called = false;
   globalThis.fetch = async () => { called = true; throw new Error('the composers must not touch the network'); };
   try {
-    openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 5, maxValue: '2000000' });
+    openEvmWindowMsg({ sender: SENDER, blocks: 300, maxTxs: 5, maxValue: '2000000', unscoped: true });
     closeEvmWindowMsg({ sender: SENDER });
   } finally {
     globalThis.fetch = realFetch;
   }
   assert.equal(called, false);
+});
+
+// ---------------------------------------------------------------------------
+// scope: a window must be scoped, or unscoped on purpose
+// ---------------------------------------------------------------------------
+
+test('openEvmWindowMsg: no scope and no explicit unscoped opt-in is refused', () => {
+  const b = { sender: SENDER, blocks: 300, maxTxs: 5, maxValue: '2000000' };
+  assert.throws(() => openEvmWindowMsg(b), /no scope: pass nativeOnly: true or allowedTargets, or unscoped: true/);
+  assert.throws(() => openEvmWindowMsg({ ...b, nativeOnly: false, allowedTargets: [] }), /no scope/);
+  // validators, stakingValidators and ibcReceivers do not narrow where transfers go.
+  assert.throws(() => openEvmWindowMsg({ ...b, validators: ['0x' + '0c'.repeat(20)] }), /no scope/);
+  assert.throws(() => openEvmWindowMsg({ ...b, unscoped: 'yes' }), /unscoped must be a boolean/);
+  assert.throws(() => openEvmWindowMsg({ ...b, unscoped: true, nativeOnly: true }), /unscoped: true together with a scope/);
+
+  // Each accepted form.
+  const native = decodeEvmWindowMsg(openEvmWindowMsg({ ...b, nativeOnly: true }));
+  assert.equal(native.nativeOnly, true);
+  const targeted = decodeEvmWindowMsg(openEvmWindowMsg({ ...b, allowedTargets: ['0x' + 'ab'.repeat(20)] }));
+  assert.deepEqual(targeted.allowedTargets, ['0x' + 'ab'.repeat(20)]);
+  const open = openEvmWindowMsg({ ...b, unscoped: true });
+  assert.equal(decodeEvmWindowMsg(open).nativeOnly, false);
 });

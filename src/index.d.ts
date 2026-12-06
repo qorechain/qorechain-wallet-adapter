@@ -230,7 +230,11 @@ export interface EvmWindowScope { nativeOnly?: boolean; allowedTargets?: string[
 export const MAX_EVM_WINDOW_TARGETS: 16;
 export const MAX_IBC_RECEIVER_LEN: 256;
 export function validateEvmWindowScope(s?: EvmWindowScope, fn?: string): Required<EvmWindowScope>;
-export function openEvmWindowMsg(p: EvmWindowBounds & EvmWindowScope & { sender: string }): AnyMsg;
+/**
+ * Requires a scope (`nativeOnly: true` or a non-empty `allowedTargets`), or an
+ * explicit `unscoped: true` for a window the classical key may use for any EVM call.
+ */
+export function openEvmWindowMsg(p: EvmWindowBounds & EvmWindowScope & { sender: string; unscoped?: boolean }): AnyMsg;
 /** MsgCloseEVMWindow, Any-encoded. Takes effect in the same block. */
 export function closeEvmWindowMsg(p: { sender: string }): AnyMsg;
 /** Inverse of the composers, for confirmation screens and tests. */
