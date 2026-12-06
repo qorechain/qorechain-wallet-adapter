@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `validateQorexRequest` refuses an authz `MsgGrant` whose `GenericAuthorization`
+  grants `MsgGrant` or `MsgExec`, directly or inside `MsgExec` at any depth: the
+  grantee could re-grant or wrap any message for the account, refused ones
+  included.
+
 ## [0.6.1] - 2026-11-19
 
 ### Changed

@@ -96,6 +96,11 @@ const GENERIC_AUTHORIZATION = '/cosmos.authz.v1beta1.GenericAuthorization';
 // A MsgGrant with a GenericAuthorization for a refused message hands the
 // grantee the right to send that message for the account: refuse it as the
 // message itself. A MsgGrant that cannot be decoded is refused too.
+//
+// A GenericAuthorization over MsgGrant or MsgExec is refused whatever it would
+// later carry: a grantee holding MsgGrant can re-grant any message the account
+// may send (refused ones included), and one holding MsgExec can wrap any of
+// them, so neither can be checked at the time of this grant.
 function refuseGrantOfRefused(value, where) {
   let grant;
   try {
@@ -113,6 +118,12 @@ function refuseGrantOfRefused(value, where) {
   }
   if (QOREX_REFUSED_TYPE_URLS.includes(msg)) {
     fail(`${where}: ${AUTHZ_GRANT} grants ${msg}; granting it is refused like the message itself (${refusalReason(msg)})`);
+  }
+  if (msg === AUTHZ_GRANT || msg === AUTHZ_EXEC) {
+    fail(
+      `${where}: ${AUTHZ_GRANT} grants ${msg}; a grant of authz itself is refused ` +
+        '(the grantee could pass on or wrap any message for the account, including refused ones)',
+    );
   }
 }
 
