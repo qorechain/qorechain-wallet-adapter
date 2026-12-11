@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.2] - unreleased
+
+### Added
+
+- `registerPqcKeyMsg` builds `MsgRegisterPQCKeyV2` with its proof of possession,
+  and `signPqcProofOfPossession` / `pqcProofOfPossessionSignBytes` for a key held
+  elsewhere. The testnet refuses a registration without the proof, and the older
+  `MsgRegisterPQCKey`.
+
+### Changed
+
+- The README examples register the key through `registerPqcKeyMsg`.
+
 ## [0.6.1] - 2026-11-19
 
 ### Changed

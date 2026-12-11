@@ -61,6 +61,11 @@ export {
 export {
   signClassicalEth, signHybridEth, ETHSECP256K1_PUBKEY_TYPE,
 } from './sign-eth.js';
+// First registration of an account's ML-DSA-87 key, with its proof of possession.
+export {
+  registerPqcKeyMsg, signPqcProofOfPossession, pqcProofOfPossessionSignBytes,
+  MSG_REGISTER_PQC_KEY_V2_TYPE_URL, PQC_PROOF_OF_POSSESSION_DOMAIN,
+} from './register.js';
 // v3.1.85 authenticator lanes (EVM + Native/Cosmos) + PQC key rotation.
 export {
   evmAuthSignBytes, evmAuthSignBytesV2, resolveEvmAuthDigestVersion, AA_HARDENING_FEATURE, cosmosAuthSignBytes, rotationSignBytes,

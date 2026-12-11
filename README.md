@@ -272,8 +272,9 @@ const [account] = await signer.getAccounts();
 //    below. A dApp should not hold this key at all: send messages through QoreX
 //    (`qorexSignAndBroadcast`) and let the wallet sign.
 const pqc = /* a keypair this code legitimately holds — not derived from a signature */;
-// (first time only) register the PQC public key on-chain via MsgRegisterPQCKey —
-// that message is classical-exempt, so the wallet can sign it normally.
+// (first time only) register the PQC public key on-chain: registerPqcKeyMsg({
+// chainId, sender: account.address, pqc }) builds MsgRegisterPQCKeyV2 with its
+// proof of possession. See "Registering the ML-DSA-87 key" below.
 
 // 3. Sign + broadcast a PQC-required tx. The wallet signs an ordinary SignDoc.
 const adapter = new QoreChainSigner({
@@ -285,6 +286,32 @@ const txBytes = await adapter.signHybrid({ messages, fee, sequence });
 await fetch(`${rpc}`, { method:'POST', body: JSON.stringify({
   jsonrpc:'2.0', id:1, method:'broadcast_tx_sync', params:{ tx: toBase64(txBytes) } }) });
 ```
+
+## Registering the ML-DSA-87 key
+
+An account registers its key once, in a transaction of its own that needs only
+the classical signature. `registerPqcKeyMsg` builds `MsgRegisterPQCKeyV2` and
+signs its **proof of possession** with the key being registered:
+
+```js
+import { registerPqcKeyMsg } from '@qorechain/wallet-adapter';
+
+const msg = registerPqcKeyMsg({ chainId, sender: address, pqc }); // { typeUrl, value: encoded bytes }
+```
+
+The proof is the key's signature over
+`qorechain-pqc-pop-v1|<chain id>|<algorithm id>|<qor1 account>|<hex public key>`.
+It is valid for that chain, account and key only.
+
+**Send the proof on every network.** A network that lists the feature
+`pqc-possession-required` as enabled (`GET /qorechain/pqc/v1/protocol_features`)
+refuses a registration without it, and refuses the older `MsgRegisterPQCKey`,
+which has no field for it. The testnet already does. The mainnet verifies the
+proof when it is present.
+
+When the secret key is held elsewhere (a vault or a signing device), sign
+`pqcProofOfPossessionSignBytes({ chainId, account, publicKey })` there and pass
+`pqc: { publicKey }` with `proofOfPossession`.
 
 ## Wallet support
 
@@ -413,15 +440,15 @@ classical-only tx (for the one-time, bootstrap-exempt PQC key registration);
 everything else. Both return broadcast-ready `TxRaw` bytes.
 
 ```js
-import { walletFromMnemonic, signClassicalEth, signHybridEth } from "@qorechain/wallet-adapter";
+import { walletFromMnemonic, registerPqcKeyMsg, signClassicalEth, signHybridEth } from "@qorechain/wallet-adapter";
 
 const key = await walletFromMnemonic(mnemonic); // has { privateKey, pubkey, pqc }
 const fee = { amount: [{ denom: "uqor", amount: "30000" }], gasLimit: 300000n };
 
 // 1) one-time: register the account's ML-DSA-87 key (classical, PQC-exempt)
 const regTx = await signClassicalEth({ key, chainId, accountNumber, sequence,
-  messages: [{ typeUrl: "/qorechain.pqc.v1.MsgRegisterPQCKeyV2", value: registerMsgBytes }],
-  fee: { amount: [{ denom: "uqor", amount: "600000" }], gasLimit: 6000000n } });
+  messages: [registerPqcKeyMsg({ chainId, sender: key.cosmos, pqc: key.pqc, ecdsaPubkey: key.pubkey })],
+  fee: { amount: [{ denom: "uqor", amount: "60000" }], gasLimit: 600000n } });
 
 // 2) thereafter: hybrid eth_secp256k1 + ML-DSA-87 (e.g. a bank MsgSend)
 const sendTx = await signHybridEth({ key, chainId, accountNumber, sequence,

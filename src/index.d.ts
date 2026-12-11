@@ -53,6 +53,18 @@ export function signClassicalEth(args: EthSignArgs): Promise<Uint8Array>;
  */
 export function signHybridEth(args: EthSignArgs & { signBytesVersion?: SignBytesVersionOption; rest?: string; fetch?: typeof globalThis.fetch }): Promise<SignedTxBytes>;
 
+// --- Registering an account's ML-DSA-87 key ---
+export const MSG_REGISTER_PQC_KEY_V2_TYPE_URL: string;
+export const PQC_PROOF_OF_POSSESSION_DOMAIN: string;
+/** The bytes the key being registered signs to prove it is held. */
+export function pqcProofOfPossessionSignBytes(p: { chainId: string; account: string; publicKey: Uint8Array | string; algorithmId?: number }): Uint8Array;
+export function signPqcProofOfPossession(p: { chainId: string; account: string; pqc: PqcKeypair }): Uint8Array;
+/** MsgRegisterPQCKeyV2 with its proof of possession; `value` is already encoded. */
+export function registerPqcKeyMsg(p: {
+  chainId: string; sender: string; pqc: { publicKey: Uint8Array | string; secretKey?: Uint8Array };
+  ecdsaPubkey?: Uint8Array | string; keyType?: string; proofOfPossession?: Uint8Array | string;
+}): { typeUrl: string; value: Uint8Array };
+
 // --- EVM network descriptors (EIP-3085 / MetaMask) ---
 export function qoreEvmChainParams(opts?: { evmChainId?: number; rpcUrl?: string; wsUrl?: string; explorerUrl?: string; testnet?: boolean }): any;
 export function addQoreEvmToWallet(provider: any, opts?: any): Promise<any>;
