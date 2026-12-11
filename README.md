@@ -552,13 +552,43 @@ const { msg, oldKeypair } = rotatePqcKeyMsgFromMnemonic({ account: qor1, mnemoni
 // registered key until the rotation lands) — e.g. a QoreChainSigner whose pqc=oldKeypair.
 ```
 
-For a **MetaMask / EVM** key use `registerEthAuthenticatorMsg` (link by 0x address) + `buildMetaMaskExecuteEvm` / `buildMetaMaskExecuteCosmos` — the key signs the digest with `personal_sign` (EIP-191) and the chain verifies by ecrecover, so no raw pubkey is needed. Live-proven: a MetaMask-signed EVM transfer from the unified account committed on QoreChain.
+For a **MetaMask / EVM** key use `registerEthAuthenticatorMsg` (link by 0x address) + `buildMetaMaskExecuteEvm` / `buildMetaMaskExecuteCosmos`. The key signs with `personal_sign` (EIP-191) and the chain recovers the address, so no raw public key is needed. Pass `rest`:
+
+```js
+const msg = await buildMetaMaskExecuteCosmos({
+  provider: window.ethereum, address: "0x…", relayer: relayerAddr, chainId, account: qor1,
+  to: "qor1…", amount: "250uqor", nonce: authSeq,
+  rest: "https://api-testnet.qore.host" });
+```
+
+Networks differ in what the linked key signs. Where `aa-eth-sign-typed` is enabled
+(the testnet today), it is a text the user can read in the wallet, and the bare
+digest is refused:
+
+```
+QoreChain authorization v1
+action: send
+chain: qorechain-diana
+account: qor1...
+to: qor1...
+amount: 250uqor
+nonce: 0
+digest: 0x...
+```
+
+Elsewhere it is the 32-byte digest. With `rest` the builder asks the network, signs
+the form it verifies, and for `buildMetaMaskExecuteEvm` also picks `digestVersion`
+when you do not set it. To decide yourself, pass `authorizationForm: "readable"` or
+`"digest"` (`resolveAuthorizationForm` gives the network's answer). With neither,
+the MetaMask builders throw. The Phantom builders take the same options and sign
+the digest when neither is given. `authorizationText` returns the text, to show it
+before the wallet opens.
 
 > **Requires QoreChain ≥ v3.1.85.** Auth sign-bytes (`evmAuthSignBytes`,
 > `cosmosAuthSignBytes`) are rebuilt byte-for-byte from the chain and guarded by
-> tests. For a **secp256k1** authenticator the chain uses cosmos `VerifySignature`
-> (sha256-based), NOT MetaMask `personal_sign` — sign the digest with a
-> cosmos-style secp256k1 signer, not `personal_sign`.
+> tests. A linked key given as a 33-byte secp256k1 public key (not a 0x address)
+> always signs the digest, with a cosmos-style secp256k1 signer and not
+> `personal_sign`.
 
 ## EVM authorisation window (chain ≥ v3.2.0) — REQUIRED before any EVM send
 

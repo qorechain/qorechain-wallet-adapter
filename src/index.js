@@ -71,6 +71,8 @@ export {
   evmAuthSignBytes, evmAuthSignBytesV2, resolveEvmAuthDigestVersion, AA_HARDENING_FEATURE, cosmosAuthSignBytes, rotationSignBytes,
   executeEvmMsg, executeCosmosMsg, revokeAuthenticatorMsg, rotatePqcKeyMsg,
   buildPhantomExecuteEvm, buildPhantomExecuteCosmos,
+  AUTHORIZATION_TEXT_HEADER, AA_ETH_SIGN_READABLE_FEATURE, AA_ED25519_SIGN_READABLE_FEATURE,
+  authorizationText, cosmosAuthorizationView, evmAuthorizationView, formatWeiAsQor, resolveAuthorizationForm,
   registerEthAuthenticatorMsg, buildMetaMaskExecuteEvm, buildMetaMaskExecuteCosmos,
   rotatePqcKeyMsgFromMnemonic, derivePqcLegacy,
   authenticatorExecutionResults, assertAuthenticatorExecutionsSucceeded,

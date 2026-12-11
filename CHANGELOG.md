@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.3] - unreleased
+
+### Added
+
+- Readable authorizations for linked keys: `authorizationText`,
+  `cosmosAuthorizationView`, `evmAuthorizationView`, `resolveAuthorizationForm`.
+  The wallet shows the action, the account, the recipient and the amount.
+- The execute builders take `rest` (ask the network which form it verifies) or
+  `authorizationForm: 'readable' | 'digest'`. With `rest` and no `digestVersion`,
+  the EVM builders also read the digest version from the network.
+
+### Changed
+
+- `buildMetaMaskExecuteEvm` and `buildMetaMaskExecuteCosmos` need `rest` or
+  `authorizationForm` and throw without them: the testnet verifies the readable
+  form and refuses the bare digest, other networks verify the digest.
+- `buildPhantomExecuteCosmos` and `buildMetaMaskExecuteCosmos` drop leading zeros
+  from `amount`, as the chain does.
+
 ## [0.6.2] - 2026-12-11
 
 ### Added

@@ -97,7 +97,7 @@ test('buildMetaMaskExecuteEvm: signs the right digest via personal_sign and shap
   const address = '0x' + '731e962e8011bc8ffec5c584c8f3440e33d000f9';
   let captured = null;
   const provider = { request: async ({ method, params }) => { captured = { method, params }; return '0x' + '11'.repeat(65); } };
-  const msg = await buildMetaMaskExecuteEvm({ provider, address, relayer: 'qor1relayer', chainId, account, to: '0x00000000000000000000000000000000000000aa', value: '100', nonce: 5 });
+  const msg = await buildMetaMaskExecuteEvm({ provider, address, relayer: 'qor1relayer', chainId, account, to: '0x00000000000000000000000000000000000000aa', value: '100', nonce: 5, authorizationForm: 'digest' });
   // the provider must be asked to personal_sign the exact evm digest.
   const digest = await evmAuthSignBytes({ chainId, account, pubkey: hexToBytesLocal(address), to: '0x00000000000000000000000000000000000000aa', value: '100', data: new Uint8Array(0), nonce: 5 });
   assert.equal(captured.method, 'personal_sign');

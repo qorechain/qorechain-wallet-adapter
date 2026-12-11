@@ -177,10 +177,25 @@ export function executeCosmosMsg(p: { relayer: string; account: string; scheme: 
 export function revokeAuthenticatorMsg(p: { owner: string; account?: string; scheme: string; pubkey: Uint8Array }): { typeUrl: string; value: any };
 /** MsgRotatePQCKey (sender-signed hybrid with the OLD key). */
 export function rotatePqcKeyMsg(p: { sender: string; oldPublicKey: Uint8Array; newPublicKey: Uint8Array; oldSignature: Uint8Array; newSignature: Uint8Array }): { typeUrl: string; value: any };
+export const AUTHORIZATION_TEXT_HEADER: 'QoreChain authorization v1';
+export const AA_ETH_SIGN_READABLE_FEATURE: 'aa-eth-sign-typed';
+export const AA_ED25519_SIGN_READABLE_FEATURE: 'aa-ed25519-sign-readable';
+/** What a linked key signs: the readable authorization, or the bare 32-byte digest. */
+export type AuthorizationForm = 'readable' | 'digest';
+export interface AuthorizationView { action: string; details: [string, string][]; }
+/** How a builder learns the form: ask the network (`rest`) or set it. `rest` also picks digestVersion when that is not set. */
+export interface AuthorizationFormOptions { authorizationForm?: AuthorizationForm; rest?: string; fetch?: typeof globalThis.fetch; }
+export function formatWeiAsQor(value: string | number | bigint): string;
+export function cosmosAuthorizationView(p: { to: string; amount: string; nonce: number | bigint }): AuthorizationView;
+export function evmAuthorizationView(p: { to?: string; value?: string; data?: Uint8Array; gasLimit: number | bigint; nonce: number | bigint }): AuthorizationView;
+/** The readable authorization text, byte for byte as the chain rebuilds it. */
+export function authorizationText(p: { view: AuthorizationView; chainId: string; account: string; digest: Uint8Array }): string;
+/** The form the network verifies for this linked key. Throws when the node cannot be asked. */
+export function resolveAuthorizationForm(p: { rest: string; scheme: string; pubkey: Uint8Array; fetch?: typeof globalThis.fetch }): Promise<AuthorizationForm>;
 /** Phantom (ed25519) → MsgExecuteEVM ready for the relayer. */
-export function buildPhantomExecuteEvm(p: { wallet: any; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' }): Promise<{ typeUrl: string; value: any }>;
+export function buildPhantomExecuteEvm(p: { wallet: any; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
 /** Phantom (ed25519) → MsgExecuteCosmos ready for the relayer. */
-export function buildPhantomExecuteCosmos(p: { wallet: any; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint }): Promise<{ typeUrl: string; value: any }>;
+export function buildPhantomExecuteCosmos(p: { wallet: any; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
 /** Build a MsgRotatePQCKey to migrate a key between derivations (default legacy→canonical). Broadcast cosigned with the OLD keypair. */
 export function rotatePqcKeyMsgFromMnemonic(p: { account: string; mnemonic: string; chainId: string; algorithmId?: number; oldDerivation?: 'adapter' | 'bridge'; newDerivation?: 'adapter' | 'bridge' }): { msg: { typeUrl: string; value: any }; oldKeypair: PqcKeypairFull; newKeypair: PqcKeypairFull };
 /** The LEGACY (chain-bridge) ML-DSA-87 derivation `shake256(mnemonic)`. */
@@ -207,10 +222,10 @@ export interface AuthenticatorExecutionResult { typeUrl: string; success: boolea
 export function authenticatorExecutionResults(result: { msgResponses?: { typeUrl: string; value: Uint8Array }[]; events?: { type: string; attributes: { key: string; value: string }[] }[] }): AuthenticatorExecutionResult[];
 /** Throws when the tx failed or any authenticator execution returned success=false (a code 0 tx from chain v3.2.8). */
 export function assertAuthenticatorExecutionsSucceeded(result: any): AuthenticatorExecutionResult[];
-/** MetaMask (EIP-191 personal_sign) → MsgExecuteEVM ready for the relayer. `provider` is EIP-1193. */
-export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' }): Promise<{ typeUrl: string; value: any }>;
-/** MetaMask (EIP-191 personal_sign) → MsgExecuteCosmos ready for the relayer. */
-export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint }): Promise<{ typeUrl: string; value: any }>;
+/** MetaMask (EIP-191 personal_sign) → MsgExecuteEVM ready for the relayer. Needs `rest` or `authorizationForm`. `provider` is EIP-1193. */
+export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
+/** MetaMask (EIP-191 personal_sign) → MsgExecuteCosmos ready for the relayer. Needs `rest` or `authorizationForm`. */
+export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
 
 // --- v3.2.0 EVM-lane post-quantum authorisation window (requires chain >= v3.2.0) ---
 //
