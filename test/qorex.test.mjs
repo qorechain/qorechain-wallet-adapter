@@ -397,3 +397,20 @@ test('a GenericAuthorization grant of a refused message is refused, directly and
     /MsgGrant could not be decoded/,
   );
 });
+
+test('a GenericAuthorization grant of MsgGrant or MsgExec is refused at any depth', () => {
+  const base = { chainId: 'qorechain-diana', gasLimit: 200_000 };
+  for (const t of ['/cosmos.authz.v1beta1.MsgGrant', '/cosmos.authz.v1beta1.MsgExec']) {
+    assert.throws(
+      () => validateQorexRequest({ ...base, messages: [{ typeUrl: '/cosmos.authz.v1beta1.MsgGrant', value: grantOf(t) }] }),
+      new RegExp(`MsgGrant grants ${t.replace(/\./g, '\\.')}; a grant of authz itself is refused`),
+    );
+    // Inside MsgExec, two levels down.
+    const inner = ExecMsg.encode(ExecMsg.fromPartial({ grantee: 'qor1g', msgs: [{ typeUrl: '/cosmos.authz.v1beta1.MsgGrant', value: grantOf(t) }] })).finish();
+    const outer = ExecMsg.encode(ExecMsg.fromPartial({ grantee: 'qor1g', msgs: [{ typeUrl: '/cosmos.authz.v1beta1.MsgExec', value: inner }] })).finish();
+    assert.throws(
+      () => validateQorexRequest({ ...base, messages: [{ typeUrl: '/cosmos.authz.v1beta1.MsgExec', value: outer }] }),
+      /msgs\[0\]\.msgs\[0\]: \/cosmos\.authz\.v1beta1\.MsgGrant grants \/cosmos\.authz\.v1beta1\.Msg(Grant|Exec); a grant of authz itself is refused/,
+    );
+  }
+});

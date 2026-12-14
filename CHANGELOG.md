@@ -13,6 +13,19 @@
 
 ### Changed
 
+- `validateQorexRequest` refuses an authz `MsgGrant` whose `GenericAuthorization`
+  grants `MsgGrant` or `MsgExec`, directly or inside `MsgExec` at any depth: the
+  grantee could re-grant or wrap any message for the account, refused ones
+  included.
+- `openEvmWindowMsg` requires a scope: `nativeOnly: true` or a non-empty
+  `allowedTargets`. A window the classical key may use for any EVM call is built
+  only with an explicit `unscoped: true` (refused together with a scope). Callers
+  that opened windows without a scope must now choose one.
+- `buildPhantomExecuteEvm`, `buildPhantomExecuteCosmos`, `buildMetaMaskExecuteEvm`
+  and `buildMetaMaskExecuteCosmos`, when the network verifies the bare 32-byte
+  digest (which the wallet can show only as hex), refuse unless the caller passes
+  `allowBlindSigning: true` after showing the user the decoded action itself.
+  The readable authorization needs no opt-in.
 - `buildMetaMaskExecuteEvm` and `buildMetaMaskExecuteCosmos` need `rest` or
   `authorizationForm` and throw without them: the testnet verifies the readable
   form and refuses the bare digest, other networks verify the digest.

@@ -184,7 +184,13 @@ export const AA_ED25519_SIGN_READABLE_FEATURE: 'aa-ed25519-sign-readable';
 export type AuthorizationForm = 'readable' | 'digest';
 export interface AuthorizationView { action: string; details: [string, string][]; }
 /** How a builder learns the form: ask the network (`rest`) or set it. `rest` also picks digestVersion when that is not set. */
-export interface AuthorizationFormOptions { authorizationForm?: AuthorizationForm; rest?: string; fetch?: typeof globalThis.fetch; }
+export interface AuthorizationFormOptions {
+  authorizationForm?: AuthorizationForm;
+  rest?: string;
+  fetch?: typeof globalThis.fetch;
+  /** Required (true) when the form is 'digest': the wallet can show only hex, so the caller must have shown the decoded action. */
+  allowBlindSigning?: boolean;
+}
 export function formatWeiAsQor(value: string | number | bigint): string;
 export function cosmosAuthorizationView(p: { to: string; amount: string; nonce: number | bigint }): AuthorizationView;
 export function evmAuthorizationView(p: { to?: string; value?: string; data?: Uint8Array; gasLimit: number | bigint; nonce: number | bigint }): AuthorizationView;
@@ -257,7 +263,11 @@ export interface EvmWindowScope { nativeOnly?: boolean; allowedTargets?: string[
 export const MAX_EVM_WINDOW_TARGETS: 16;
 export const MAX_IBC_RECEIVER_LEN: 256;
 export function validateEvmWindowScope(s?: EvmWindowScope, fn?: string): Required<EvmWindowScope>;
-export function openEvmWindowMsg(p: EvmWindowBounds & EvmWindowScope & { sender: string }): AnyMsg;
+/**
+ * Requires a scope (`nativeOnly: true` or a non-empty `allowedTargets`), or an
+ * explicit `unscoped: true` for a window the classical key may use for any EVM call.
+ */
+export function openEvmWindowMsg(p: EvmWindowBounds & EvmWindowScope & { sender: string; unscoped?: boolean }): AnyMsg;
 /** MsgCloseEVMWindow, Any-encoded. Takes effect in the same block. */
 export function closeEvmWindowMsg(p: { sender: string }): AnyMsg;
 /** Inverse of the composers, for confirmation screens and tests. */

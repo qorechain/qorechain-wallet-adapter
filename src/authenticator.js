@@ -320,14 +320,17 @@ export async function resolveAuthorizationForm({ rest, scheme, pubkey, fetch: fe
 }
 
 // The bytes the linked key signs, in the form asked for or the network's.
-async function authorizationBytes({ form, rest, fetchImpl, fallback, scheme, pubkey, view, chainId, account, digest }) {
+async function authorizationBytes({ fn, allowBlindSigning, form, rest, fetchImpl, fallback, scheme, pubkey, view, chainId, account, digest }) {
   let f = form;
   if (f === undefined) {
     if (rest) f = await resolveAuthorizationForm({ rest, scheme, pubkey, fetch: fetchImpl });
     else if (fallback) f = fallback;
     else throw new Error("pass `rest` (the network's REST URL) or authorizationForm 'readable' | 'digest': networks differ in what a linked key must sign");
   }
-  if (f === 'digest') return digest;
+  if (f === 'digest') {
+    requireBlindSigningOptIn(fn, allowBlindSigning);
+    return digest;
+  }
   if (f !== 'readable') throw new Error(`authorizationForm must be 'readable' or 'digest', got ${JSON.stringify(f)}`);
   return enc.encode(authorizationText({ view, chainId, account, digest }));
 }
@@ -344,6 +347,26 @@ function canonicalAmount(amount) {
   return `${BigInt(c.amount)}${c.denom}`;
 }
 
+// ---- blind signing: an explicit opt-in ----
+//
+// When the network verifies the bare 32-byte digest, the wallet (Phantom
+// signMessage, MetaMask personal_sign) can show only hex: the user cannot read
+// the recipient, the amount or the calldata. The four builders below then sign
+// only when the caller sets `allowBlindSigning: true`, which says that the
+// caller has shown the user the decoded action itself (to, value, data or
+// amount, nonce). The readable authorization needs no opt-in: the wallet shows
+// the action as text.
+
+function requireBlindSigningOptIn(fn, allowBlindSigning) {
+  if (allowBlindSigning === undefined || allowBlindSigning === false) {
+    throw new Error(
+      `${fn}: the wallet would sign a 32-byte digest it cannot show the user; ` +
+        'show the decoded action yourself and pass allowBlindSigning: true to proceed',
+    );
+  }
+  if (allowBlindSigning !== true) throw new Error(`${fn}: allowBlindSigning must be a boolean`);
+}
+
 // ---- Phantom (ed25519) envelope builders for the EVM + Native lanes ----
 
 function walletPubkey(wallet) {
@@ -355,12 +378,12 @@ function walletPubkey(wallet) {
  * wallet and returns a MsgExecuteEVM ready for the relayer to broadcast. The
  * relayer address is the fee payer (a DIFFERENT account than `account`).
  */
-export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, rest, fetch: fetchImpl = globalThis.fetch }) {
+export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = walletPubkey(wallet);
   const version = await pickDigestVersion({ digestVersion, rest, fetchImpl });
   const digest = await evmDigest({ digestVersion: version, chainId, account, pubkey, to, value, data, nonce, gasLimit });
   const bytes = await authorizationBytes({
-    form: authorizationForm, rest, fetchImpl, fallback: 'digest', scheme: 'ed25519', pubkey, chainId, account, digest,
+    fn: 'buildPhantomExecuteEvm', allowBlindSigning, form: authorizationForm, rest, fetchImpl, fallback: 'digest', scheme: 'ed25519', pubkey, chainId, account, digest,
     view: evmAuthorizationView({ to, value, data, gasLimit, nonce }),
   });
   const { signature } = await wallet.signMessage(bytes);
@@ -372,12 +395,12 @@ export async function buildPhantomExecuteEvm({ wallet, relayer, chainId, account
  * ed25519 wallet and returns a MsgExecuteCosmos ready for the relayer. `amount`
  * is a single-coin string like "100uqor".
  */
-export async function buildPhantomExecuteCosmos({ wallet, relayer, chainId, account, to, amount, nonce, authorizationForm, rest, fetch: fetchImpl = globalThis.fetch }) {
+export async function buildPhantomExecuteCosmos({ wallet, relayer, chainId, account, to, amount, nonce, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = walletPubkey(wallet);
   const coins = canonicalAmount(amount);
   const digest = await cosmosAuthSignBytes({ chainId, account, pubkey, to, amount: coins, nonce });
   const bytes = await authorizationBytes({
-    form: authorizationForm, rest, fetchImpl, fallback: 'digest', scheme: 'ed25519', pubkey, chainId, account, digest,
+    fn: 'buildPhantomExecuteCosmos', allowBlindSigning, form: authorizationForm, rest, fetchImpl, fallback: 'digest', scheme: 'ed25519', pubkey, chainId, account, digest,
     view: cosmosAuthorizationView({ to, amount: coins, nonce }),
   });
   const { signature } = await wallet.signMessage(bytes);
@@ -428,12 +451,12 @@ export function registerEthAuthenticatorMsg({ owner, account = owner, ethAddress
 }
 
 /** buildMetaMaskExecuteEvm: MetaMask (EIP-191) → MsgExecuteEVM ready for the relayer. */
-export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, rest, fetch: fetchImpl = globalThis.fetch }) {
+export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = hexToBytes(address); // 20-byte eth address = the authenticator pubkey
   const version = await pickDigestVersion({ digestVersion, rest, fetchImpl });
   const digest = await evmDigest({ digestVersion: version, chainId, account, pubkey, to, value, data, nonce, gasLimit });
   const bytes = await authorizationBytes({
-    form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
+    fn: 'buildMetaMaskExecuteEvm', allowBlindSigning, form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
     view: evmAuthorizationView({ to, value, data, gasLimit, nonce }),
   });
   const signature = await ethPersonalSign(provider, address, bytes);
@@ -441,12 +464,12 @@ export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chai
 }
 
 /** buildMetaMaskExecuteCosmos: MetaMask (EIP-191) → MsgExecuteCosmos ready for the relayer. */
-export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce, authorizationForm, rest, fetch: fetchImpl = globalThis.fetch }) {
+export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = hexToBytes(address);
   const coins = canonicalAmount(amount);
   const digest = await cosmosAuthSignBytes({ chainId, account, pubkey, to, amount: coins, nonce });
   const bytes = await authorizationBytes({
-    form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
+    fn: 'buildMetaMaskExecuteCosmos', allowBlindSigning, form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
     view: cosmosAuthorizationView({ to, amount: coins, nonce }),
   });
   const signature = await ethPersonalSign(provider, address, bytes);

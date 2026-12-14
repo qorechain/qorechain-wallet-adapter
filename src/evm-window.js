@@ -162,15 +162,34 @@ export function validateEvmWindowBounds({ blocks, maxTxs, maxValue }, fn = 'open
  * Opening REPLACES any existing window rather than adding to it, and it
  * advances the account sequence, which on QoreChain is also the EVM nonce. Read
  * the nonce AFTER this lands.
+ *
+ * A window must say where its transactions may go: `nativeOnly: true`, or a
+ * non-empty `allowedTargets`. A window without either lets the classical key
+ * call any contract with any calldata until it expires or is used up, so it is
+ * built only when the caller asks for it by name with `unscoped: true`.
+ * `validators`, `stakingValidators` and `ibcReceivers` do not count as scope:
+ * they do not narrow where transfers and calls go.
  */
 export function openEvmWindowMsg({
   sender, blocks, maxTxs, maxValue,
   nativeOnly = false, allowedTargets = [], validators = [], stakingValidators = [], ibcReceivers = [],
+  unscoped = false,
 }) {
   const fn = 'openEvmWindowMsg';
   requireAddress(fn, 'sender', sender);
   const bounds = validateEvmWindowBounds({ blocks, maxTxs, maxValue }, fn);
   const scope = validateEvmWindowScope({ nativeOnly, allowedTargets, validators, stakingValidators, ibcReceivers }, fn);
+  if (typeof unscoped !== 'boolean') throw new Error(`${fn}: unscoped must be a boolean`);
+  const scoped = scope.nativeOnly || scope.allowedTargets.length > 0;
+  if (scoped && unscoped) {
+    throw new Error(`${fn}: unscoped: true together with a scope (nativeOnly or allowedTargets); pass one or the other`);
+  }
+  if (!scoped && !unscoped) {
+    throw new Error(
+      `${fn}: the window has no scope: pass nativeOnly: true or allowedTargets, or unscoped: true ` +
+        'to open a window the classical key may use for any EVM call',
+    );
+  }
   return {
     typeUrl: MSG_OPEN_EVM_WINDOW_TYPE_URL,
     value: Uint8Array.from([

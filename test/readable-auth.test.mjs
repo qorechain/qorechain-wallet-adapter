@@ -69,7 +69,8 @@ test('MetaMask send: signs the text where the network asks for it, the digest el
   assert.equal(a[0].method, 'personal_sign');
   assert.equal(utf8(a[0].bytes), authorizationText({ view: cosmosAuthorizationView({ to: 'qor1to', amount: '100uqor', nonce: 3 }), chainId: base.chainId, account: base.account, digest }));
   assert.deepEqual(msg.value.amount, [{ denom: 'uqor', amount: '100' }]);
-  await buildMetaMaskExecuteCosmos({ ...args, provider: mm(b), fetch: features([]) });
+  await assert.rejects(buildMetaMaskExecuteCosmos({ ...args, provider: mm(b), fetch: features([]) }), /allowBlindSigning/);
+  await buildMetaMaskExecuteCosmos({ ...args, provider: mm(b), fetch: features([]), allowBlindSigning: true });
   assert.deepEqual(b[0].bytes, digest);
 });
 
@@ -92,10 +93,11 @@ test('Phantom: the digest by default, the text where the network asks for it', a
   const seen = [];
   const wallet = { publicKey: new Uint8Array(32).fill(7), signMessage: async (m) => { seen.push(m); return { signature: new Uint8Array(64) }; } };
   const c = { ...base, wallet, to: 'qor1to', amount: '1uqor', nonce: 0 };
-  await buildPhantomExecuteCosmos(c);
+  await assert.rejects(buildPhantomExecuteCosmos(c), /allowBlindSigning/);
+  await buildPhantomExecuteCosmos({ ...c, allowBlindSigning: true });
   assert.equal(seen[0].length, 32);
   await buildPhantomExecuteCosmos({ ...c, rest: 'http://n', fetch: features([on('aa-ed25519-sign-readable')]) });
   assert.match(utf8(seen[1]), /^QoreChain authorization v1\naction: send\n/);
-  await buildPhantomExecuteEvm({ ...base, wallet, nonce: 0 });
+  await buildPhantomExecuteEvm({ ...base, wallet, nonce: 0, allowBlindSigning: true });
   assert.equal(seen[2].length, 32);
 });

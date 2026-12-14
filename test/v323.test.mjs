@@ -76,7 +76,7 @@ test('MetaMask builder signs the digest version it is told to', async () => {
     },
   };
   const address = '0x' + '22'.repeat(20);
-  const common = { provider, address, relayer: 'qor1relayer', chainId: input.chainId, account: input.account, to: input.to, value: '1000', data: input.data, gasLimit: 250000, nonce: 7, authorizationForm: 'digest' };
+  const common = { provider, address, relayer: 'qor1relayer', chainId: input.chainId, account: input.account, to: input.to, value: '1000', data: input.data, gasLimit: 250000, nonce: 7, authorizationForm: 'digest', allowBlindSigning: true };
   await buildMetaMaskExecuteEvm(common);
   await buildMetaMaskExecuteEvm({ ...common, digestVersion: 'v2' });
   assert.notEqual(signed[0], signed[1]);

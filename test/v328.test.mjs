@@ -187,7 +187,7 @@ test('window scope is checked as the chain does', () => {
 });
 
 test('a window without scope encodes exactly as before', () => {
-  const plain = openEvmWindowMsg({ sender: ACCOUNT, blocks: 1, maxTxs: 1, maxValue: '1' });
-  const empty = openEvmWindowMsg({ sender: ACCOUNT, blocks: 1, maxTxs: 1, maxValue: '1', nativeOnly: false, validators: [] });
+  const plain = openEvmWindowMsg({ sender: ACCOUNT, blocks: 1, maxTxs: 1, maxValue: '1', unscoped: true });
+  const empty = openEvmWindowMsg({ sender: ACCOUNT, blocks: 1, maxTxs: 1, maxValue: '1', nativeOnly: false, validators: [], unscoped: true });
   assert.deepEqual([...plain.value], [...empty.value]);
 });
