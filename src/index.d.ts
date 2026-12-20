@@ -32,6 +32,23 @@ export function walletFromSeed(seed: Uint8Array | string, opts: WalletFromSeedOp
 export function addressesFrom20(addr20: Uint8Array): QoreAddresses;
 export function qoreAddresses(opts: { cosmos?: string; evm?: string; hex?: string }): QoreAddresses;
 
+// --- Fees ---
+/** A cosmjs StdFee or a protobuf Fee. Gas may be a decimal string, a safe integer or a bigint. */
+export interface FeeInput {
+  amount?: Array<{ denom: string; amount: string }>;
+  /** cosmjs StdFee field. */
+  gas?: string | number | bigint;
+  /** protobuf Fee field. When both are set they must be equal. */
+  gasLimit?: string | number | bigint;
+  payer?: string;
+  granter?: string;
+}
+/**
+ * The protobuf Fee fields for any FeeInput. Throws when the fee has no
+ * positive integer gas limit (0 is allowed only with forSimulation).
+ */
+export function normalizeFee(fee: FeeInput, opts?: { forSimulation?: boolean }): { amount: Array<{ denom: string; amount: string }>; gasLimit: bigint; payer: string; granter: string };
+
 // --- eth-native (eth_secp256k1) Cosmos signing (requires chain >= v3.1.83) ---
 export const ETHSECP256K1_PUBKEY_TYPE: string;
 export interface EthSignKey { privateKey: Uint8Array | string; pubkey: Uint8Array | string; pqc?: PqcKeypair; }
@@ -40,10 +57,13 @@ export interface EthSignArgs {
   chainId: string;
   accountNumber: number | bigint;
   messages: Array<{ typeUrl: string; value: Uint8Array }>;
-  fee: any;
+  /** A cosmjs StdFee ({ amount, gas }) or a protobuf Fee ({ amount, gasLimit }); see normalizeFee. */
+  fee: FeeInput;
   sequence: number | bigint;
   memo?: string;
   timeoutHeight?: bigint;
+  /** Allow a zero gas limit: bytes built only to simulate. Default false. */
+  forSimulation?: boolean;
 }
 /** Classical-only eth_secp256k1 Cosmos tx (e.g. the bootstrap MsgRegisterPQCKeyV2). */
 export function signClassicalEth(args: EthSignArgs): Promise<Uint8Array>;
@@ -149,7 +169,7 @@ export class QoreChainSigner {
     signBytesVersion?: SignBytesVersionOption;
     fetch?: typeof globalThis.fetch;
   });
-  signHybrid(opts: { messages: any[]; fee: any; memo?: string; sequence: number | bigint; timeoutHeight?: bigint; signBytesVersion?: SignBytesVersionOption }): Promise<SignedTxBytes>;
+  signHybrid(opts: { messages: any[]; fee: FeeInput; memo?: string; sequence: number | bigint; timeoutHeight?: bigint; signBytesVersion?: SignBytesVersionOption; forSimulation?: boolean }): Promise<SignedTxBytes>;
   /** Re-resolve bypassing the cache; returns the new form. */
   refreshSignBytesVersion(): Promise<SignBytesVersion>;
 }
@@ -196,6 +216,27 @@ export function cosmosAuthorizationView(p: { to: string; amount: string; nonce: 
 export function evmAuthorizationView(p: { to?: string; value?: string; data?: Uint8Array; gasLimit: number | bigint; nonce: number | bigint }): AuthorizationView;
 /** The readable authorization text, byte for byte as the chain rebuilds it. */
 export function authorizationText(p: { view: AuthorizationView; chainId: string; account: string; digest: Uint8Array }): string;
+/** The detail lines joined by "\n" (the EIP-712 `details` field). */
+export function authorizationDetailsText(view: AuthorizationView): string;
+export const AUTHORIZATION_TYPED_DOMAIN_NAME: 'QoreChain';
+export const AUTHORIZATION_TYPED_DOMAIN_VERSION: '1';
+export const AUTHORIZATION_TYPED_PRIMARY_TYPE: 'QoreChainAuthorization';
+/** The eth_signTypedData_v4 payload of the readable authorization (EIP-712). */
+export interface AuthorizationTypedData {
+  types: {
+    EIP712Domain: Array<{ name: string; type: string }>;
+    QoreChainAuthorization: Array<{ name: string; type: string }>;
+  };
+  primaryType: 'QoreChainAuthorization';
+  domain: { name: 'QoreChain'; version: '1' };
+  message: { action: string; chain: string; account: string; details: string; digest: string };
+}
+/** The EIP-712 typed data a MetaMask-linked key signs with eth_signTypedData_v4 (pass JSON.stringify of it). */
+export function authorizationTypedData(p: { view: AuthorizationView; chainId: string; account: string; digest: Uint8Array }): AuthorizationTypedData;
+/** The 32-byte EIP-712 hash eth_signTypedData_v4 signs for authorizationTypedData, as the chain computes it. */
+export function authorizationTypedDataHash(p: { view: AuthorizationView; chainId: string; account: string; digest: Uint8Array }): Uint8Array;
+/** How a MetaMask key signs the readable form: 'text' (personal_sign, default) or 'eip712' (eth_signTypedData_v4). */
+export type ReadableFormat = 'text' | 'eip712';
 /** The form the network verifies for this linked key. Throws when the node cannot be asked. */
 export function resolveAuthorizationForm(p: { rest: string; scheme: string; pubkey: Uint8Array; fetch?: typeof globalThis.fetch }): Promise<AuthorizationForm>;
 /** Phantom (ed25519) → MsgExecuteEVM ready for the relayer. */
@@ -228,10 +269,14 @@ export interface AuthenticatorExecutionResult { typeUrl: string; success: boolea
 export function authenticatorExecutionResults(result: { msgResponses?: { typeUrl: string; value: Uint8Array }[]; events?: { type: string; attributes: { key: string; value: string }[] }[] }): AuthenticatorExecutionResult[];
 /** Throws when the tx failed or any authenticator execution returned success=false (a code 0 tx from chain v3.2.8). */
 export function assertAuthenticatorExecutionsSucceeded(result: any): AuthenticatorExecutionResult[];
-/** MetaMask (EIP-191 personal_sign) → MsgExecuteEVM ready for the relayer. Needs `rest` or `authorizationForm`. `provider` is EIP-1193. */
-export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2' } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
-/** MetaMask (EIP-191 personal_sign) → MsgExecuteCosmos ready for the relayer. Needs `rest` or `authorizationForm`. */
-export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
+/**
+ * MetaMask → MsgExecuteEVM ready for the relayer. Needs `rest` or `authorizationForm`. `provider` is EIP-1193.
+ * readableFormat 'text' (default) signs with personal_sign (EIP-191), 'eip712' with eth_signTypedData_v4;
+ * 'eip712' throws when the form is 'digest'.
+ */
+export function buildMetaMaskExecuteEvm(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to?: string; value?: string; data?: Uint8Array; gasLimit?: number | bigint; nonce: number | bigint; digestVersion?: 'v1' | 'v2'; readableFormat?: ReadableFormat } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
+/** MetaMask → MsgExecuteCosmos ready for the relayer. Needs `rest` or `authorizationForm`. readableFormat as for buildMetaMaskExecuteEvm. */
+export function buildMetaMaskExecuteCosmos(p: { provider: any; address: string; relayer: string; chainId: string; account: string; to: string; amount: string; nonce: number | bigint; readableFormat?: ReadableFormat } & AuthorizationFormOptions): Promise<{ typeUrl: string; value: any }>;
 
 // --- v3.2.0 EVM-lane post-quantum authorisation window (requires chain >= v3.2.0) ---
 //

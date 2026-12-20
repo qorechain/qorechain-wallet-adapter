@@ -1,6 +1,40 @@
 # Changelog
 
-## [0.6.3] - unreleased
+## [0.6.4] - unreleased
+
+### Fixed
+
+- `signHybridEth`, `signClassicalEth` and `QoreChainSigner#signHybrid` read
+  the gas limit only from `fee.gasLimit`, so a cosmjs `StdFee`
+  (`{ amount, gas: "300000" }`) was signed with gas limit 0 and the node
+  refused it ("out of gas"). They now take `gas` or `gasLimit` (decimal
+  string, safe integer or bigint), and throw when neither gives a positive
+  integer, or when both are set and differ. Nothing is signed in that case.
+
+### Added
+
+- `normalizeFee(fee, { forSimulation? })`: the protobuf `Fee` fields for a
+  cosmjs `StdFee` or a protobuf `Fee`.
+- `forSimulation` on the three sign paths: allows a zero gas limit, for bytes
+  that are only simulated.
+- EIP-712 form of the readable authorization for MetaMask-linked keys:
+  `authorizationTypedData` (the `eth_signTypedData_v4` payload),
+  `authorizationTypedDataHash`, `authorizationDetailsText` and the constants
+  `AUTHORIZATION_TYPED_DOMAIN_NAME`, `AUTHORIZATION_TYPED_DOMAIN_VERSION`,
+  `AUTHORIZATION_TYPED_PRIMARY_TYPE`. Tested against the chain's vectors.
+- `buildMetaMaskExecuteEvm` / `buildMetaMaskExecuteCosmos` take
+  `readableFormat: 'text' | 'eip712'` (default `'text'`, personal_sign).
+  `'eip712'` signs with `eth_signTypedData_v4` where the network asks for the
+  readable form, and throws (nothing signed) where it verifies only the digest.
+
+### Behaviour changes
+
+- A fee with no usable gas limit now throws instead of being signed with gas
+  limit 0. Such a transaction was always refused by the node, so only callers
+  that built bytes on purpose with gas 0 (for simulation) need to pass
+  `forSimulation: true`.
+
+## [0.6.3] - 2026-12-15
 
 ### Added
 

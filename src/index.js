@@ -28,6 +28,8 @@ import { mldsa, shake256 } from '@qorechain/pqc';
 import { encodePqcHybridSignature, HYBRID_SIG_TYPE_URL, ALGORITHM_ML_DSA_87 } from './framing.js';
 import { hybridSignBytes, resolveSignBytesVersion } from './signbytes.js';
 import { rotationSignBytes, rotatePqcKeyMsg } from './authenticator.js';
+import { normalizeFee } from './fee.js';
+export { normalizeFee };
 import {
   toExactBytes, SECP256K1_COMPRESSED_PUBKEY_LENGTH, ML_DSA_87_PUBLIC_KEY_LENGTH,
 } from './bytes.js';
@@ -73,6 +75,8 @@ export {
   buildPhantomExecuteEvm, buildPhantomExecuteCosmos,
   AUTHORIZATION_TEXT_HEADER, AA_ETH_SIGN_READABLE_FEATURE, AA_ED25519_SIGN_READABLE_FEATURE,
   authorizationText, cosmosAuthorizationView, evmAuthorizationView, formatWeiAsQor, resolveAuthorizationForm,
+  authorizationDetailsText, authorizationTypedData, authorizationTypedDataHash,
+  AUTHORIZATION_TYPED_DOMAIN_NAME, AUTHORIZATION_TYPED_DOMAIN_VERSION, AUTHORIZATION_TYPED_PRIMARY_TYPE,
   registerEthAuthenticatorMsg, buildMetaMaskExecuteEvm, buildMetaMaskExecuteCosmos,
   rotatePqcKeyMsgFromMnemonic, derivePqcLegacy,
   authenticatorExecutionResults, assertAuthenticatorExecutionsSucceeded,
@@ -243,7 +247,10 @@ export class QoreChainSigner {
   // Build + hybrid-sign + return TxRaw bytes ready to broadcast. The returned
   // Uint8Array also carries `.signBytesVersion` ('v1' | 'v2'), the form used.
   // `signBytesVersion` overrides the signer's setting for this call.
-  async signHybrid({ messages, fee, memo = '', sequence, timeoutHeight = 0n, signBytesVersion }) {
+  // `fee`: a cosmjs StdFee ({ amount, gas }) or a protobuf Fee ({ amount,
+  // gasLimit }); a fee with no positive gas limit throws unless `forSimulation`.
+  async signHybrid({ messages, fee, memo = '', sequence, timeoutHeight = 0n, signBytesVersion, forSimulation = false }) {
+    const protoFee = normalizeFee(fee, { forSimulation });
     const version = await this._resolve(signBytesVersion);
 
     // 1. AuthInfo: single DIRECT signer (secp256k1) + fee.
@@ -257,7 +264,7 @@ export class QoreChainSigner {
         modeInfo: ModeInfo.fromPartial({ single: { mode: SignMode.SIGN_MODE_DIRECT } }),
         sequence: BigInt(sequence),
       })],
-      fee: Fee.fromPartial(fee),
+      fee: Fee.fromPartial(protoFee),
     });
     const authInfoBytes = AuthInfo.encode(authInfo).finish();
 

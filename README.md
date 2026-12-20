@@ -329,7 +329,8 @@ Wallet generation & unified addresses:
 - `addressesFrom20(bytes20)` / `qoreAddresses({cosmos|evm|hex})` — the three encodings of a known account.
 
 eth-native Cosmos signing (chain ≥ v3.1.83):
-- `signClassicalEth({ key, chainId, accountNumber, sequence, messages, fee, memo?, timeoutHeight? })` → `TxRaw` bytes (classical, e.g. PQC key registration).
+- `signClassicalEth({ key, chainId, accountNumber, sequence, messages, fee, memo?, timeoutHeight?, forSimulation? })` → `TxRaw` bytes (classical, e.g. PQC key registration).
+- `fee` (here and in `signHybridEth` / `QoreChainSigner#signHybrid`) is a cosmjs `StdFee` (`{ amount, gas: "300000" }`) or a protobuf `Fee` (`{ amount, gasLimit: 300000n }`); gas may be a string, number or bigint. A fee with no positive gas limit throws (0 only with `forSimulation: true`, for bytes that are only simulated). `normalizeFee(fee, { forSimulation? })` gives the protobuf fields.
 - `signHybridEth({ ..., signBytesVersion?, rest? })` → `TxRaw` bytes (eth_secp256k1 + ML-DSA-87 hybrid); throws on a legacy network with neither an explicit version nor `rest`.
 - `ETHSECP256K1_PUBKEY_TYPE` — the eth pubkey type URL.
 
@@ -594,6 +595,28 @@ when you do not set it. To decide yourself, pass `authorizationForm: "readable"`
 the MetaMask builders throw. The Phantom builders take the same options and sign
 the digest when neither is given. `authorizationText` returns the text, to show it
 before the wallet opens.
+
+#### EIP-712 instead of the text (MetaMask)
+
+Where the readable form applies, a MetaMask key may sign the same fields as
+EIP-712 typed data (`eth_signTypedData_v4`), which the wallet shows as a list of
+named fields. Pass `readableFormat: "eip712"` (default `"text"`, personal_sign):
+
+```js
+const msg = await buildMetaMaskExecuteCosmos({
+  provider: window.ethereum, address: "0x…", relayer: relayerAddr, chainId, account: qor1,
+  to: "qor1…", amount: "250uqor", nonce: authSeq,
+  rest: "https://api-testnet.qore.host", readableFormat: "eip712" });
+```
+
+The typed data: domain `{ name: "QoreChain", version: "1" }` (no `chainId`: the
+chain id is a field of the message, so it signs on any EVM network the wallet is
+on), primary type
+`QoreChainAuthorization(string action,string chain,string account,string details,bytes32 digest)`,
+where `details` is the detail lines joined by `"\n"`. `authorizationTypedData`
+returns the payload and `authorizationTypedDataHash` the 32-byte hash the wallet
+signs, both as the chain rebuilds them. Where the network verifies only the bare
+digest, `readableFormat: "eip712"` throws and nothing is signed.
 
 > **Requires QoreChain ≥ v3.1.85.** Auth sign-bytes (`evmAuthSignBytes`,
 > `cosmosAuthSignBytes`) are rebuilt byte-for-byte from the chain and guarded by

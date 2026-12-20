@@ -31,7 +31,7 @@ import {
   toExactBytes, ML_DSA_87_PUBLIC_KEY_LENGTH, ML_DSA_87_SIGNATURE_LENGTH,
 } from './bytes.js';
 import { mldsa, shake256 } from '@qorechain/pqc';
-import { EnglishMnemonic } from '@cosmjs/crypto';
+import { EnglishMnemonic, Keccak256 } from '@cosmjs/crypto';
 import { fromBech32 } from '@cosmjs/encoding';
 import { qoreAddresses } from './wallet.js';
 import { requirePossessionProof } from './authenticator-link.js';
@@ -304,6 +304,88 @@ export function authorizationText({ view, chainId, account, digest }) {
   ].join('\n');
 }
 
+/** The detail lines joined by "\n" (the EIP-712 `details` field); '' when there are none. */
+export function authorizationDetailsText(view) {
+  return view.details.map(([name, value]) => `${name}: ${value}`).join('\n');
+}
+
+// ---- EIP-712 form of the readable authorization ----
+//
+// A 20-byte address key (MetaMask) may sign the same fields as EIP-712 typed
+// data with eth_signTypedData_v4 instead of the personal_sign text:
+//
+//   domain:  EIP712Domain(string name,string version), name "QoreChain", version "1"
+//            (no chainId: the chain id is a field of the message, so the
+//            wallet signs it whatever EVM network it is on)
+//   primary: QoreChainAuthorization(string action,string chain,string account,string details,bytes32 digest)
+//
+// The network accepts it under the same switch as the readable text
+// (aa-eth-sign-typed).
+
+export const AUTHORIZATION_TYPED_DOMAIN_NAME = 'QoreChain';
+export const AUTHORIZATION_TYPED_DOMAIN_VERSION = '1';
+export const AUTHORIZATION_TYPED_PRIMARY_TYPE = 'QoreChainAuthorization';
+const AUTHORIZATION_TYPED_DOMAIN_TYPE = 'EIP712Domain(string name,string version)';
+const AUTHORIZATION_TYPED_STRUCT_TYPE =
+  'QoreChainAuthorization(string action,string chain,string account,string details,bytes32 digest)';
+
+function requireDigest32(digest) {
+  if (!(digest instanceof Uint8Array) || digest.length !== 32) throw new Error('digest must be 32 bytes');
+}
+
+/**
+ * The eth_signTypedData_v4 payload for the readable authorization: pass
+ * JSON.stringify(result) as the second parameter. `account` is the account the
+ * key is linked to; `digest` the 32-byte authorization digest.
+ */
+export function authorizationTypedData({ view, chainId, account, digest }) {
+  requireDigest32(digest);
+  return {
+    types: {
+      EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }],
+      [AUTHORIZATION_TYPED_PRIMARY_TYPE]: [
+        { name: 'action', type: 'string' },
+        { name: 'chain', type: 'string' },
+        { name: 'account', type: 'string' },
+        { name: 'details', type: 'string' },
+        { name: 'digest', type: 'bytes32' },
+      ],
+    },
+    primaryType: AUTHORIZATION_TYPED_PRIMARY_TYPE,
+    domain: { name: AUTHORIZATION_TYPED_DOMAIN_NAME, version: AUTHORIZATION_TYPED_DOMAIN_VERSION },
+    message: {
+      action: view.action,
+      chain: chainId,
+      account,
+      details: authorizationDetailsText(view),
+      digest: `0x${toHexLower(digest)}`,
+    },
+  };
+}
+
+/**
+ * The 32-byte EIP-712 hash keccak256(0x19 0x01 ‖ domainSeparator ‖
+ * hashStruct(message)) that eth_signTypedData_v4 signs for
+ * authorizationTypedData, as the chain computes it.
+ */
+export function authorizationTypedDataHash({ view, chainId, account, digest }) {
+  requireDigest32(digest);
+  const keccak = (...parts) => {
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) { all.set(p, o); o += p.length; }
+    return new Keccak256(all).digest();
+  };
+  const kstr = (str) => keccak(enc.encode(str));
+  const domain = keccak(kstr(AUTHORIZATION_TYPED_DOMAIN_TYPE), kstr(AUTHORIZATION_TYPED_DOMAIN_NAME), kstr(AUTHORIZATION_TYPED_DOMAIN_VERSION));
+  const struct = keccak(
+    kstr(AUTHORIZATION_TYPED_STRUCT_TYPE),
+    kstr(view.action), kstr(chainId), kstr(account), kstr(authorizationDetailsText(view)),
+    digest,
+  );
+  return keccak(new Uint8Array([0x19, 0x01]), domain, struct);
+}
+
 /**
  * resolveAuthorizationForm returns what the network asks a linked key to sign:
  * 'readable' when its switch is enabled, 'digest' when it is off or the network
@@ -319,19 +401,25 @@ export async function resolveAuthorizationForm({ rest, scheme, pubkey, fetch: fe
   return (await lookupProtocolFeature({ rest, name, fetch: fetchImpl })) === 'enabled' ? 'readable' : 'digest';
 }
 
-// The bytes the linked key signs, in the form asked for or the network's.
-async function authorizationBytes({ fn, allowBlindSigning, form, rest, fetchImpl, fallback, scheme, pubkey, view, chainId, account, digest }) {
+// The form the linked key signs: the one asked for, else the network's.
+async function pickAuthorizationForm({ form, rest, fetchImpl, fallback, scheme, pubkey }) {
   let f = form;
   if (f === undefined) {
     if (rest) f = await resolveAuthorizationForm({ rest, scheme, pubkey, fetch: fetchImpl });
     else if (fallback) f = fallback;
     else throw new Error("pass `rest` (the network's REST URL) or authorizationForm 'readable' | 'digest': networks differ in what a linked key must sign");
   }
+  if (f !== 'digest' && f !== 'readable') throw new Error(`authorizationForm must be 'readable' or 'digest', got ${JSON.stringify(f)}`);
+  return f;
+}
+
+// The bytes the linked key signs, in the form asked for or the network's.
+async function authorizationBytes({ fn, allowBlindSigning, form, rest, fetchImpl, fallback, scheme, pubkey, view, chainId, account, digest }) {
+  const f = await pickAuthorizationForm({ form, rest, fetchImpl, fallback, scheme, pubkey });
   if (f === 'digest') {
     requireBlindSigningOptIn(fn, allowBlindSigning);
     return digest;
   }
-  if (f !== 'readable') throw new Error(`authorizationForm must be 'readable' or 'digest', got ${JSON.stringify(f)}`);
   return enc.encode(authorizationText({ view, chainId, account, digest }));
 }
 
@@ -450,29 +538,60 @@ export function registerEthAuthenticatorMsg({ owner, account = owner, ethAddress
   };
 }
 
-/** buildMetaMaskExecuteEvm: MetaMask (EIP-191) → MsgExecuteEVM ready for the relayer. */
-export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
+// eth_signTypedData_v4 of the authorization's typed data via an EIP-1193 provider.
+async function ethSignTypedData(provider, address, typedData) {
+  const sigHex = await provider.request({ method: 'eth_signTypedData_v4', params: [address, JSON.stringify(typedData)] });
+  return hexToBytes(sigHex); // 65 bytes r‖s‖v
+}
+
+// Sign the authorization with a MetaMask-style provider. readableFormat
+// 'text' (default) signs the readable text with personal_sign; 'eip712' signs
+// the same fields as EIP-712 typed data (eth_signTypedData_v4). The network
+// accepts EIP-712 only where it asks for the readable form, so 'eip712' with
+// the digest form throws instead of signing.
+async function metaMaskSignAuthorization({ fn, provider, address, readableFormat = 'text', form, rest, fetchImpl, allowBlindSigning, pubkey, view, chainId, account, digest }) {
+  if (readableFormat !== 'text' && readableFormat !== 'eip712') {
+    throw new Error(`${fn}: readableFormat must be 'text' or 'eip712', got ${JSON.stringify(readableFormat)}`);
+  }
+  if (readableFormat === 'eip712') {
+    const f = await pickAuthorizationForm({ form, rest, fetchImpl, scheme: 'secp256k1', pubkey });
+    if (f !== 'readable') {
+      throw new Error(`${fn}: readableFormat 'eip712' needs the readable authorization form, but the form is 'digest' (the network verifies only the bare digest); nothing was signed`);
+    }
+    return ethSignTypedData(provider, address, authorizationTypedData({ view, chainId, account, digest }));
+  }
+  const bytes = await authorizationBytes({ fn, allowBlindSigning, form, rest, fetchImpl, scheme: 'secp256k1', pubkey, view, chainId, account, digest });
+  return ethPersonalSign(provider, address, bytes);
+}
+
+/**
+ * buildMetaMaskExecuteEvm: MetaMask (EIP-191 or EIP-712) → MsgExecuteEVM ready
+ * for the relayer. `readableFormat`: 'text' (personal_sign, default) or
+ * 'eip712' (eth_signTypedData_v4), used where the readable form applies.
+ */
+export async function buildMetaMaskExecuteEvm({ provider, address, relayer, chainId, account, to = '', value = '0', data = new Uint8Array(0), gasLimit = 100000, nonce, digestVersion, authorizationForm, readableFormat, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = hexToBytes(address); // 20-byte eth address = the authenticator pubkey
   const version = await pickDigestVersion({ digestVersion, rest, fetchImpl });
   const digest = await evmDigest({ digestVersion: version, chainId, account, pubkey, to, value, data, nonce, gasLimit });
-  const bytes = await authorizationBytes({
-    fn: 'buildMetaMaskExecuteEvm', allowBlindSigning, form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
+  const signature = await metaMaskSignAuthorization({
+    fn: 'buildMetaMaskExecuteEvm', provider, address, readableFormat, form: authorizationForm, rest, fetchImpl, allowBlindSigning, pubkey, chainId, account, digest,
     view: evmAuthorizationView({ to, value, data, gasLimit, nonce }),
   });
-  const signature = await ethPersonalSign(provider, address, bytes);
   return executeEvmMsg({ relayer, account, scheme: 'secp256k1', pubkey, signature, to, value, data, gasLimit, nonce });
 }
 
-/** buildMetaMaskExecuteCosmos: MetaMask (EIP-191) → MsgExecuteCosmos ready for the relayer. */
-export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce, authorizationForm, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
+/**
+ * buildMetaMaskExecuteCosmos: MetaMask (EIP-191 or EIP-712) → MsgExecuteCosmos
+ * ready for the relayer. `readableFormat` as for buildMetaMaskExecuteEvm.
+ */
+export async function buildMetaMaskExecuteCosmos({ provider, address, relayer, chainId, account, to, amount, nonce, authorizationForm, readableFormat, rest, allowBlindSigning, fetch: fetchImpl = globalThis.fetch }) {
   const pubkey = hexToBytes(address);
   const coins = canonicalAmount(amount);
   const digest = await cosmosAuthSignBytes({ chainId, account, pubkey, to, amount: coins, nonce });
-  const bytes = await authorizationBytes({
-    fn: 'buildMetaMaskExecuteCosmos', allowBlindSigning, form: authorizationForm, rest, fetchImpl, scheme: 'secp256k1', pubkey, chainId, account, digest,
+  const signature = await metaMaskSignAuthorization({
+    fn: 'buildMetaMaskExecuteCosmos', provider, address, readableFormat, form: authorizationForm, rest, fetchImpl, allowBlindSigning, pubkey, chainId, account, digest,
     view: cosmosAuthorizationView({ to, amount: coins, nonce }),
   });
-  const signature = await ethPersonalSign(provider, address, bytes);
   return executeCosmosMsg({ relayer, account, scheme: 'secp256k1', pubkey, signature, to, amount: coins, nonce });
 }
 
