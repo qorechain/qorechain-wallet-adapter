@@ -26,6 +26,7 @@
 //     refuses the bare digest.
 // A 33-byte secp256k1 key always signs the digest (cosmos secp256k1, sha256).
 
+import { isWeakMlDsa87PublicKey, WEAK_KEY_MESSAGE } from './key-structure.js';
 import { lookupProtocolFeature } from './signbytes.js';
 import {
   toExactBytes, ML_DSA_87_PUBLIC_KEY_LENGTH, ML_DSA_87_SIGNATURE_LENGTH,
@@ -235,7 +236,7 @@ export function revokeAuthenticatorMsg({ owner, account = owner, scheme, pubkey 
 
 /** MsgRotatePQCKey — sender-signed (hybrid, with the OLD key); dual-signed payload. */
 export function rotatePqcKeyMsg({ sender, oldPublicKey, newPublicKey, oldSignature, newSignature }) {
-  return {
+  const msg = {
     typeUrl: '/qorechain.pqc.v1.MsgRotatePQCKey',
     value: {
       sender,
@@ -247,6 +248,8 @@ export function rotatePqcKeyMsg({ sender, oldPublicKey, newPublicKey, oldSignatu
       newSignature: toExactBytes(newSignature, ML_DSA_87_SIGNATURE_LENGTH, 'newSignature'),
     },
   };
+  if (isWeakMlDsa87PublicKey(msg.value.newPublicKey)) throw new Error(`newPublicKey: ${WEAK_KEY_MESSAGE}`);
+  return msg;
 }
 
 // ---- readable authorization ----

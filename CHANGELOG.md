@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.6.4] - unreleased
+## [0.6.4] - 2026-12-22
 
 ### Fixed
 
@@ -33,6 +33,11 @@
   limit 0. Such a transaction was always refused by the node, so only callers
   that built bytes on purpose with gas 0 (for simulation) need to pass
   `forSimulation: true`.
+- Public keys with an invalid structure are refused: `registerPqcKeyMsg` and
+  `rotatePqcKeyMsg` throw for an ML-DSA-87 public key whose public vector is not
+  the shape an honest key generation produces, as the network does. New helpers
+  `isWeakMlDsa87PublicKey` and `structureProbeSignatureMlDsa87`. Keys from a
+  normal key generation always pass.
 
 ## [0.6.3] - 2026-12-15
 

@@ -42,6 +42,7 @@ export {
   pqcKeyFromSecret, pqcRecoveryCodeFromSecret,
 } from './recovery.js';
 export { encodePqcHybridSignature, HYBRID_SIG_TYPE_URL, ALGORITHM_ML_DSA_87 };
+export { isWeakMlDsa87PublicKey, structureProbeSignatureMlDsa87 } from './key-structure.js';
 // Per-network hybrid sign-bytes (v1 legacy / v2) + resolver + rejection detector.
 export {
   HYBRID_SIGN_BYTES_V2_DOMAIN, SIGN_BYTES_V2_UPGRADE, SIGN_BYTES_V2_UPGRADES, LEGACY_SIGN_BYTES_CHAINS,

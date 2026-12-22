@@ -16,6 +16,7 @@
 import { mldsa } from '@qorechain/pqc';
 import { ALGORITHM_ML_DSA_87 } from './framing.js';
 import { canonicalAccount } from './authenticator.js';
+import { isWeakMlDsa87PublicKey, WEAK_KEY_MESSAGE } from './key-structure.js';
 import {
   toExactBytes, SECP256K1_COMPRESSED_PUBKEY_LENGTH,
   ML_DSA_87_PUBLIC_KEY_LENGTH, ML_DSA_87_SIGNATURE_LENGTH,
@@ -92,6 +93,7 @@ export function registerPqcKeyMsg({ chainId, sender, pqc, ecdsaPubkey, keyType =
   if (publicKey.subarray(32).every((b) => b === 0)) {
     throw new Error('pqc.publicKey is degenerate: anyone could forge its signatures');
   }
+  if (isWeakMlDsa87PublicKey(publicKey)) throw new Error(`pqc.publicKey: ${WEAK_KEY_MESSAGE}`);
   if (proofOfPossession === undefined && !pqc.secretKey) {
     throw new Error('registerPqcKeyMsg: pass pqc.secretKey, or proofOfPossession signed by the key being registered');
   }

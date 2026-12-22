@@ -447,3 +447,7 @@ export function toExactBytes(value: Uint8Array | number[] | string, length: numb
 export const SECP256K1_COMPRESSED_PUBKEY_LENGTH: 33;
 export const ML_DSA_87_PUBLIC_KEY_LENGTH: 2592;
 export const ML_DSA_87_SIGNATURE_LENGTH: 4627;
+/** True when a 2592-byte ML-DSA-87 public key fails the network's public key shape rule (other lengths: false). */
+export function isWeakMlDsa87PublicKey(publicKey: Uint8Array): boolean;
+/** The 4627-byte structure probe signature (z = 0, h = 0) of `message`, as the shape rule builds it. */
+export function structureProbeSignatureMlDsa87(publicKey: Uint8Array, message: Uint8Array): Uint8Array;
