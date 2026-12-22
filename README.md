@@ -47,13 +47,15 @@ v2:          "qorechain-pqc-hybrid-v2" ‖ BE64(len chainId) ‖ chainId ‖ BE3
 v2 adds a domain tag (a signature the key made in any other context can never be
 valid transaction sign-bytes) and binds the chain-id. **A network accepts exactly
 one form at any height.** The networks that existed before v2
-(`qorechain-vladi` mainnet, `qorechain-diana` testnet) verify v1 until the
-upgrade plan that carries the switch is applied on them and v2 from then on; they
-upgrade at different heights. Today the testnet verifies v2 and **mainnet stays
-on v1 until its own upgrade**. Any other chain verifies v2 from its first block.
+(`qorechain-vladi` mainnet, `qorechain-diana` testnet) verified v1 until the
+upgrade plan that carries the switch was applied on them, and v2 from then on.
+**Both verify v2 today:** mainnet since the `v3.2.0` upgrade, the testnet since
+`v3.1.98`, and both now run v3.3.0. Any other chain verifies v2 from its first
+block. The default `'auto'` therefore resolves v2 on every network; pinning
+`'v1'` against them gets every hybrid transaction refused.
 
 **The switch ships under two plan names.** The release is `v3.2.0`, but the
-testnet already took the same handler under the earlier name `v3.1.98` and keeps
+testnet took the same handler under the earlier name `v3.1.98` and keeps
 that record forever, so the chain registers both (`SIGN_BYTES_V2_UPGRADES =
 ['v3.2.0', 'v3.1.98']`). A client must ask for **every** name and sign v2 if the
 numeric height of **any** of them is > 0. Asking for one name only resolves v1 on
@@ -64,21 +66,23 @@ refused with `pqc` code 21.
 `signHybridEth`) takes:
 
 - `'auto'` (default) — a non-legacy chain signs v2 with no network call. On
-  `qorechain-vladi` / `qorechain-diana` the adapter asks the network
+  `qorechain-vladi` / `qorechain-diana` the adapter first reads the protocol
+  switch `pqc-sign-bytes-v2` (`GET {rest}/qorechain/pqc/v1/protocol_features`)
+  and signs v2 when it is enabled (as it is on both networks) or v1 when it is
+  listed and off. Only when the node does not list the switch does it ask
   `GET {rest}/cosmos/upgrade/v1beta1/applied_plan/{name}` for every name in
-  `SIGN_BYTES_V2_UPGRADES` (`v3.2.0`, then `v3.1.98`) and signs v2 iff the
+  `SIGN_BYTES_V2_UPGRADES` (`v3.2.0`, then `v3.1.98`) and sign v2 iff the
   returned height of any of them is > 0 (compared numerically: a network that has
   not taken a plan answers `{"height":"0"}` or `{}`). The names are asked in
-  order and the first positive height wins, so a network on the current release
-  costs one request and one that upgraded under the earlier name costs two.
+  order and the first positive height wins.
   The answer is cached per (rest, chain-id) for 60 s. **Pass `rest` (the LCD URL)**;
   without it, or if a query fails, signing throws instead of guessing.
 - `'v1'` / `'v2'` — used as given, no network call.
 
 **Upgrading to 0.2.1.** 0.2.0 asked for `v3.1.98` alone, which resolves v1 on a
 mainnet that upgraded as `v3.2.0` and gets every hybrid transaction refused with
-`pqc` code 21. Upgrade before the mainnet upgrade height; nothing else in the
-resolver changed and no call site needs touching.
+`pqc` code 21. Mainnet has upgraded, so 0.2.0 cannot sign there; use 0.2.1 or
+later. Nothing else in the resolver changed and no call site needs touching.
 
 **Upgrading to 0.2.0.** `rest` is optional in the TypeScript types, so a caller that forgets it compiles cleanly and only fails at runtime on `qorechain-vladi` / `qorechain-diana`. Cover your wiring with a runtime test, not just a type check. In unit tests, pass `signBytesVersion: "v1"` or `"v2"` explicitly (or inject `fetch`): `"auto"` asks the network, so a test that omits it silently depends on a live node.
 

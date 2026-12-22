@@ -141,7 +141,7 @@ Support for chain v3.2.8 (the testnet `qorechain-diana` runs it from 12 November
   sign: pass `rest` and `chainId`, or `svmAuthVersion: 'v2' | 'v3'`. Without
   either they throw instead of signing a form the network may refuse.
 
-## [0.5.0] - 2026-11-10
+## [0.5.0] - 2026-11-11
 
 ### Changed (breaking)
 
@@ -209,7 +209,7 @@ Client support for chain v3.2.3 (applied on mainnet at height 3,662,051).
 - Documentation of the `MsgExecuteEVM` nonce, in the code and the README: it is
   the linked key's authenticator sequence, not the account's EVM nonce.
 
-## [0.3.0]
+## [0.3.0] - 2026-10-14
 
 ### Removed
 
