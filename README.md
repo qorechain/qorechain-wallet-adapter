@@ -310,8 +310,7 @@ It is valid for that chain, account and key only.
 **Send the proof on every network.** A network that lists the feature
 `pqc-possession-required` as enabled (`GET /qorechain/pqc/v1/protocol_features`)
 refuses a registration without it, and refuses the older `MsgRegisterPQCKey`,
-which has no field for it. The testnet already does. The mainnet verifies the
-proof when it is present.
+which has no field for it. Both the testnet and the mainnet do.
 
 When the secret key is held elsewhere (a vault or a signing device), sign
 `pqcProofOfPossessionSignBytes({ chainId, account, publicKey })` there and pass
@@ -633,7 +632,7 @@ digest, `readableFormat: "eip712"` throws and nothing is signed.
 From v3.2.0 the EVM lane is no longer PQC-exempt. An EVM transaction is admitted
 only from an account that **(a)** has a registered post-quantum key and **(b)**
 has an **open, unexhausted authorisation window**. Live on `qorechain-diana`
-since height 5,920,000; mainnet gets it at its upgrade height.
+since height 5,920,000 and on `qorechain-vladi` since height 2,981,742.
 
 Why a window at all: MetaMask signs secp256k1 over an Ethereum transaction, cannot
 attach a second signature, and does not implement `eth_signTransaction` — so an
